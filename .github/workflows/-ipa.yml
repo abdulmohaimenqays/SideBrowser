@@ -1,0 +1,58 @@
+name: Build IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Write project spec
+        run: |
+          cat > project.yml <<'EOF'
+          name: SideBrowser
+          options:
+            bundleIdPrefix: com.sidebrowser
+            deploymentTarget:
+              iOS: "16.0"
+          targets:
+            SideBrowser:
+              type: application
+              platform: iOS
+              sources: [Sources]
+              info:
+                path: Sources/Info.plist
+                properties:
+                  CFBundleDisplayName: SideBrowser
+                  UILaunchScreen: {}
+                  UIBackgroundModes: [audio]
+                  UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+                  UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.sidebrowser.app
+                  MARKETING_VERSION: "1.0"
+                  CURRENT_PROJECT_VERSION: "1"
+                  SWIFT_VERSION: "5.0"
+                  TARGETED_DEVICE_FAMILY: "1,2"
+          EOF
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project SideBrowser.xcodeproj -scheme SideBrowser \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/SideBrowser.app Payload/
+          zip -r SideBrowser.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SideBrowser-ipa
+          path: SideBrowser.ipa
